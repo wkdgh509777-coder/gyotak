@@ -242,6 +242,34 @@ body.zen #peek{display:grid}
   opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:var(--shadow)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
+/* ---------- 장 보기 (모아 보기) ---------- */
+#gal{position:fixed;inset:0;z-index:28;background:var(--bg);display:none;flex-direction:column}
+#gal.on{display:flex}
+.galhead{display:flex;align-items:center;gap:12px;padding:12px 18px;
+  border-bottom:1px solid var(--line);background:var(--panel)}
+.galhead h2{font-family:"Gowun Batang",serif;font-size:20px;margin:0;font-weight:700}
+.galhead .hint{flex:1;font-size:13px;color:var(--muted)}
+#galGrid{flex:1;overflow-y:auto;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;
+  padding:16px 18px 28px;align-content:start}
+.thumb{position:relative;border:2px solid var(--line);border-radius:12px;overflow:hidden;
+  cursor:pointer;background:var(--panel);touch-action:none;
+  transition:border-color .12s, transform .12s}
+.thumb:hover{border-color:var(--muted)}
+.thumb.cur{border-color:var(--accent)}
+.thumb canvas{display:block;width:100%;height:auto;pointer-events:none}
+.thumb .no{position:absolute;left:7px;bottom:7px;min-width:24px;height:24px;
+  display:grid;place-items:center;padding:0 6px;border-radius:8px;
+  background:color-mix(in srgb,var(--ink) 78%,transparent);color:var(--bg);
+  font-family:"IBM Plex Mono",monospace;font-size:13px;pointer-events:none}
+.thumb.cur .no{background:var(--accent);color:var(--accent-ink)}
+.thumb.dragging{opacity:.3}
+.gghost{position:fixed;z-index:60;pointer-events:none;opacity:.92;
+  border:2px solid var(--accent);border-radius:12px;overflow:hidden;
+  background:var(--panel);box-shadow:var(--shadow)}
+.gghost .no{display:none}
+.gghost canvas{display:block;width:100%;height:auto}
+
 @media (prefers-reduced-motion: reduce){*{transition-duration:.01ms !important}}
 
 /* 세로가 짧아지면 도구를 단계적으로 줄인다.
@@ -337,6 +365,7 @@ body.zen #peek{display:grid}
       <span id="pgLabel"><b>1</b> / 1</span>
       <button class="pill" id="next" title="다음 장"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       <button class="pill" id="add" title="새 장 추가"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="pill" id="galBtn" title="장 모아 보기"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
     </div>
   </main>
 </div>
@@ -364,6 +393,7 @@ body.zen #peek{display:grid}
     <h3>이 장</h3>
     <div class="row">
       <button class="opt wide" id="imgBtn">교재·자료 사진 깔기</button>
+      <button class="opt wide" id="pasteBtn">복사한 화면 붙여넣기 (Ctrl+V)</button>
       <button class="opt wide" id="imgClear">사진 빼기</button>
       <button class="opt wide" id="expBtn">그림으로 내보내기</button>
       <button class="opt wide danger" id="clearBtn">이 장 필기 다 지우기</button>
@@ -383,6 +413,15 @@ body.zen #peek{display:grid}
     <p class="note">필기는 이 태블릿 안에 자동 저장됩니다. 브라우저 데이터를 지우면 함께 사라지니, 남겨야 할 판서는 <b>그림으로 내보내기</b>로 따로 저장하세요.</p>
   </div>
 </aside>
+
+<div id="gal">
+  <div class="galhead">
+    <h2>장 보기</h2>
+    <span class="hint">눌러서 이동 · 길게 눌러 끌면 순서 바꾸기</span>
+    <button class="opt" id="galClose">닫기</button>
+  </div>
+  <div id="galGrid"></div>
+</div>
 
 <div id="exp">
   <img id="expImg" alt="현재 장 판서">
@@ -443,8 +482,8 @@ var API=(function(){
 })();
 
 function page(){ return S.pages[S.i]; }
-function paper(){
-  for(var i=0;i<PAPERS.length;i++) if(PAPERS[i].k===page().paper) return PAPERS[i];
+function paperOf(p){
+  for(var i=0;i<PAPERS.length;i++) if(PAPERS[i].k===p.paper) return PAPERS[i];
   return PAPERS[0];
 }
 
@@ -728,8 +767,9 @@ function fit(){
   base.width=W; base.height=H; live.width=W; live.height=H;
   redraw();
 }
-function paintPaper(ctx,w,h){
-  var P=paper(), R=page().rule;
+function paintPaper(ctx,w,h,pg){
+  var p=pg||page();
+  var P=paperOf(p), R=p.rule;
   ctx.save();
   ctx.fillStyle=P.bg; ctx.fillRect(0,0,w,h);
   if(R!=="none"){
@@ -751,12 +791,16 @@ function paintPaper(ctx,w,h){
   ctx.restore();
 }
 var imgCache={};
-function drawImage(ctx,w,h){
-  var src=page().img; if(!src) return;
+function drawImage(ctx,w,h,pg){
+  var src=(pg||page()).img; if(!src) return;
   var im=imgCache[src];
   if(!im){
     im=new Image();
-    im.onload=function(){ redraw(); };
+    im.onload=function(){
+      redraw();
+      // 장 보기가 열려 있으면 썸네일도 이 사진을 기다리고 있다
+      if($("#gal").classList.contains("on")) renderGallery();
+    };
     im.src=src; imgCache[src]=im;
   }
   if(!im.complete||!im.naturalWidth) return;
@@ -1164,10 +1208,8 @@ arm($("#delBtn"),"이 장 삭제",function(){
   goto_(Math.min(S.i,S.pages.length-1)); toast("장을 삭제했습니다");
 });
 
-/* 사진 */
-$("#imgBtn").onclick=function(){ $("#filein").click(); };
-$("#filein").onchange=function(e){
-  var f=e.target.files && e.target.files[0]; if(!f) return;
+/* 사진 — 파일로 고르든 클립보드에서 붙여넣든 같은 길로 들어온다 */
+function setPageImage(f,msg){
   var rd=new FileReader();
   rd.onload=function(){
     var im=new Image();
@@ -1176,17 +1218,164 @@ $("#filein").onchange=function(e){
       var c=document.createElement("canvas");
       c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s);
       c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-      page().img=c.toDataURL("image/jpeg",.78);
-      redraw(); touch(); openSheet(false); toast("사진을 깔았습니다");
+      page().img=c.toDataURL("image/jpeg",.82);
+      redraw(); touch(); openSheet(false); toast(msg||"사진을 깔았습니다");
     };
     im.src=rd.result;
   };
   rd.readAsDataURL(f);
+}
+$("#imgBtn").onclick=function(){ $("#filein").click(); };
+$("#filein").onchange=function(e){
+  var f=e.target.files && e.target.files[0]; if(!f) return;
+  setPageImage(f);
   e.target.value="";
+};
+
+/* 붙여넣기 — PC 에서는 Ctrl+V 가 그대로 들어온다 */
+addEventListener("paste",function(e){
+  var tg=e.target;
+  if(tg && (tg.tagName==="INPUT"||tg.tagName==="TEXTAREA")) return;
+  var items=(e.clipboardData&&e.clipboardData.items)||[];
+  for(var i=0;i<items.length;i++){
+    if(items[i].type && items[i].type.indexOf("image/")===0){
+      var f=items[i].getAsFile();
+      if(f){ e.preventDefault(); setPageImage(f,"화면을 붙여넣었습니다"); return; }
+    }
+  }
+});
+/* 태블릿에는 Ctrl+V 가 없으니 단추로도 연다 (브라우저가 허락을 물어본다) */
+$("#pasteBtn").onclick=function(){
+  if(navigator.clipboard && navigator.clipboard.read){
+    navigator.clipboard.read().then(function(items){
+      for(var i=0;i<items.length;i++){
+        var ty=(items[i].types||[]).filter(function(t){ return t.indexOf("image/")===0; })[0];
+        if(ty) return items[i].getType(ty).then(function(b){
+          setPageImage(b,"화면을 붙여넣었습니다");
+        });
+      }
+      toast("클립보드에 사진이 없어요. 먼저 화면을 복사해 주세요");
+    }).catch(function(){
+      toast("붙여넣기를 허용해 주세요. 키보드가 있으면 Ctrl+V 로도 됩니다");
+    });
+  }else{
+    toast("이 브라우저에서는 Ctrl+V 로 붙여넣어 주세요");
+  }
 };
 $("#imgClear").onclick=function(){
   page().img=null; redraw(); touch(); toast("사진을 뺐습니다");
 };
+
+/* ---------- 장 보기 (모아 보기) ---------- */
+var gal=$("#gal");
+function openGal(v){
+  gal.classList.toggle("on",v);
+  if(v) renderGallery();
+}
+$("#galBtn").onclick=function(){ openGal(true); };
+$("#galClose").onclick=function(){ openGal(false); };
+
+function renderGallery(){
+  var grid=$("#galGrid"); grid.innerHTML="";
+  var ratio=(W&&H)?H/W:0.72;
+  S.pages.forEach(function(p,idx){
+    var d=document.createElement("div");
+    d.className="thumb"+(idx===S.i?" cur":"");
+    d.dataset.idx=idx;
+    var c=document.createElement("canvas");
+    var tw=340, th=Math.round(tw*ratio);
+    c.width=tw; c.height=th;
+    var g=c.getContext("2d");
+    paintPaper(g,tw,th,p);
+    drawImage(g,tw,th,p);
+    for(var k=0;k<p.strokes.length;k++) drawStroke(g,p.strokes[k],tw);
+    var no=document.createElement("span");
+    no.className="no"; no.textContent=idx+1;
+    d.appendChild(c); d.appendChild(no);
+    d.addEventListener("pointerdown",thumbDown);
+    grid.appendChild(d);
+  });
+}
+
+/* 썸네일 끌어 옮기기.
+   마우스는 바로 끌리고, 손가락·펜은 길게(0.26초) 누르고 있어야 끌린다 —
+   짧게 누르면 그 장으로 이동한다. */
+var gd=null;
+function thumbDown(e){
+  if(e.button>0 || gd) return;
+  var el=e.currentTarget;
+  gd={ el:el, x0:e.clientX, y0:e.clientY, started:false, canceled:false };
+  if(e.pointerType==="mouse") gd.ready=true;
+  else gd.holdT=setTimeout(function(){
+    if(gd && !gd.canceled){ gd.ready=true; startThumbDrag(gd.x0,gd.y0); }
+  },260);
+  window.addEventListener("pointermove",thumbMove);
+  window.addEventListener("pointerup",thumbUp);
+  window.addEventListener("pointercancel",thumbUp);
+}
+function startThumbDrag(x,y){
+  var r=gd.el.getBoundingClientRect();
+  gd.started=true; gd.dx=x-r.left; gd.dy=y-r.top;
+  var gh=gd.el.cloneNode(true);
+  gh.className="gghost";
+  gh.style.width=r.width+"px";
+  gh.style.left=(x-gd.dx)+"px"; gh.style.top=(y-gd.dy)+"px";
+  document.body.appendChild(gh);
+  gd.ghost=gh;
+  gd.el.classList.add("dragging");
+}
+function thumbMove(e){
+  if(!gd) return;
+  var dx=e.clientX-gd.x0, dy=e.clientY-gd.y0;
+  var dist=Math.sqrt(dx*dx+dy*dy);
+  if(!gd.started){
+    if(!gd.ready){
+      if(dist>12){ clearTimeout(gd.holdT); gd.canceled=true; cleanupThumb(); }
+      return;
+    }
+    if(dist<=6) return;
+    startThumbDrag(e.clientX,e.clientY);
+  }
+  gd.ghost.style.left=(e.clientX-gd.dx)+"px";
+  gd.ghost.style.top=(e.clientY-gd.dy)+"px";
+  /* 놓일 자리를 썸네일들의 위치로 직접 센다 (유령이 커서를 덮고 있어서) */
+  var grid=$("#galGrid");
+  var others=[].filter.call(grid.querySelectorAll(".thumb"),function(o){ return o!==gd.el; });
+  var idx=0;
+  for(var i=0;i<others.length;i++){
+    var r=others[i].getBoundingClientRect();
+    if(e.clientY>r.bottom || (e.clientY>=r.top && e.clientX>r.left+r.width/2)) idx++;
+  }
+  var ref=others[idx]||null;
+  if(ref!==gd.el.nextElementSibling) grid.insertBefore(gd.el,ref);
+}
+function thumbUp(){
+  if(!gd) return;
+  clearTimeout(gd.holdT);
+  var started=gd.started, tapped=!gd.started&&!gd.canceled, el=gd.el;
+  cleanupThumb();
+  if(started){
+    var curId=page().id;
+    var order=[].map.call($("#galGrid").querySelectorAll(".thumb"),function(o){ return +o.dataset.idx; });
+    var changed=order.some(function(v,i){ return v!==i; });
+    S.pages=order.map(function(i){ return S.pages[i]; });
+    S.i=Math.max(0, S.pages.indexOf(pageById(curId)));
+    if(changed) touchOrder();
+    undoS.length=0; redoS.length=0; syncUndo();
+    redraw(); syncNav(); renderGallery();
+  }else if(tapped){
+    goto_(+el.dataset.idx);
+    openGal(false);
+  }
+}
+function cleanupThumb(){
+  window.removeEventListener("pointermove",thumbMove);
+  window.removeEventListener("pointerup",thumbUp);
+  window.removeEventListener("pointercancel",thumbUp);
+  if(gd&&gd.ghost) gd.ghost.remove();
+  if(gd&&gd.el) gd.el.classList.remove("dragging");
+  gd=null;
+}
 
 /* 내보내기 */
 $("#expBtn").onclick=function(){
@@ -1282,6 +1471,8 @@ addEventListener("keydown",function(e){
   else if(e.key==="ArrowRight"){ $("#next").click(); }
   else if(k==="f"){ $("#fsBtn").click(); }
   else if(k==="h"){ $("#zenBtn").click(); }
+  else if(k==="g"){ openGal(!gal.classList.contains("on")); }
+  else if(e.key==="Escape"){ openGal(false); openSheet(false); $("#exp").classList.remove("on"); }
 });
 document.addEventListener("gesturestart",function(e){ e.preventDefault(); });
 addEventListener("contextmenu",function(e){ if(e.target===live) e.preventDefault(); });
