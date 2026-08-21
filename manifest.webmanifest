@@ -1,0 +1,17 @@
+{
+  "name": "교탁 필기판",
+  "short_name": "교탁",
+  "description": "수업 중 교탁에 놓고 쓰는 태블릿 필기 웹앱",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#E5E9E6",
+  "theme_color": "#0E6E5E",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

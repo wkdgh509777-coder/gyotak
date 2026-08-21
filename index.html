@@ -1,4 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 태블릿에서 축소 렌더링·두 손가락 확대가 필기를 방해하지 않도록 고정한다 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>교탁 필기판</title>
+<meta name="description" content="수업 중 교탁에 놓고 쓰는 태블릿 필기 웹앱. 필압 펜·형광펜·획 지우개·레이저 포인터·수업 타이머.">
+<meta name="theme-color" content="#E5E9E6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0D110F" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="교탁 필기판">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
@@ -189,6 +205,8 @@ body.zen #peek{display:grid}
 @media (prefers-reduced-motion: reduce){*{transition-duration:.01ms !important}}
 @media (max-height:600px){.brand{display:none}.tbtn{width:52px;height:52px}}
 </style>
+</head>
+<body>
 
 <div id="app">
   <aside id="rail">
@@ -868,3 +886,5 @@ syncNav(); syncTimer(); syncUndo(); tick(); fit();
 requestAnimationFrame(fit);
 })();
 </script>
+</body>
+</html>

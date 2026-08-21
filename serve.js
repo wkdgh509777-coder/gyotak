@@ -4,7 +4,14 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = __dirname;
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
+};
 
 http.createServer((req, res) => {
   const rel = decodeURIComponent(req.url.split("?")[0]);

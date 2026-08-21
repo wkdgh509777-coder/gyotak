@@ -47,11 +47,15 @@
 
 ## 구성
 
-의존성 없는 단일 파일입니다.
+앱 자체는 의존성 없는 단일 파일입니다. 나머지는 홈 화면 아이콘과 로컬 확인용입니다.
 
 ```
-index.html    앱 전체 (HTML + CSS + JS)
-serve.js      로컬 확인용 정적 서버 (배포와 무관)
+index.html              앱 전체 (HTML + CSS + JS)
+manifest.webmanifest    홈 화면 추가 시 전체 화면으로 뜨게 하는 설정
+icon.svg                파비콘
+icon-180/192/512.png    홈 화면 아이콘
+tools/make-icons.js     위 PNG 생성기 (node tools/make-icons.js)
+serve.js                로컬 확인용 정적 서버 (배포와 무관)
 ```
 
 `index.html`을 그냥 더블클릭해도 동작합니다. 로컬에서 서버로 띄우려면:
