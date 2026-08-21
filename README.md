@@ -2,9 +2,10 @@
 
 수업 중 교탁에 놓고 쓰는 태블릿 필기 웹앱. 브라우저만 있으면 되고, 설치·로그인·서버가 필요 없습니다.
 
-**https://wkdgh509777-coder.github.io/gyotak/**
+**https://gyotak.longtiger.workers.dev** ← 짧은 주소 (본체 https://wkdgh509777-coder.github.io/gyotak/ 로 넘겨줌)
 
 태블릿 브라우저에서 위 주소를 연 뒤 **홈 화면에 추가**하면 앱처럼 전체 화면으로 실행됩니다.
+짧은 주소는 `redirect/` 의 Cloudflare Worker 이며, 동기화 링크(`#code=...`)도 그대로 통과합니다.
 
 ## 기능
 

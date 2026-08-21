@@ -1,0 +1,8 @@
+{
+  // 배포 주소: gyotak.longtiger.workers.dev — 짧은 주소 전용 (본체는 GitHub Pages)
+  // 저장소는 Cloudflare 에 연결돼 있지 않으므로 고치면 여기서 직접 배포한다:
+  //   cd redirect && npx wrangler deploy
+  "name": "gyotak",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01"
+}
