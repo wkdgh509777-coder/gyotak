@@ -5,7 +5,7 @@
 <!-- 태블릿에서 축소 렌더링·두 손가락 확대가 필기를 방해하지 않도록 고정한다 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>교탁 필기판</title>
-<meta name="description" content="수업 중 교탁에 놓고 쓰는 태블릿 필기 웹앱. 필압 펜·형광펜·획 지우개·레이저 포인터·수업 타이머.">
+<meta name="description" content="수업 중 교탁에 놓고 쓰는 태블릿 필기 웹앱. 필압 펜·형광펜·획 지우개·레이저 포인터.">
 <meta name="theme-color" content="#E5E9E6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0D110F" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
@@ -132,18 +132,6 @@ body{background:var(--bg);color:var(--ink);
   transition:opacity .2s}
 /* 필기하는 동안 시계·이동줄을 흐리고 눌리지 않게 한다 — 손날이 스쳐도 안 눌린다 */
 body.writing #hud,body.writing #nav{opacity:.12;pointer-events:none}
-.clock{font-family:"IBM Plex Mono",monospace;font-size:26px;font-weight:500;letter-spacing:.02em;
-  font-variant-numeric:tabular-nums;padding:6px 12px;border-radius:12px;
-  background:color-mix(in srgb,var(--panel) 86%,transparent);border:1px solid var(--line);
-  box-shadow:var(--shadow)}
-.timer{display:flex;align-items:center;gap:2px;background:color-mix(in srgb,var(--panel) 86%,transparent);
-  border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
-.timer .val{font-family:"IBM Plex Mono",monospace;font-size:22px;font-weight:500;
-  font-variant-numeric:tabular-nums;padding:0 6px;min-width:74px;text-align:center}
-.timer.run .val{color:var(--accent)}
-.timer.done .val{color:var(--warn);animation:tblink 1s step-start infinite}
-@keyframes tblink{50%{opacity:.25}}
-@media (prefers-reduced-motion: reduce){.timer.done .val{animation:none}}
 .mini{width:40px;height:40px;display:grid;place-items:center;border:none;background:transparent;
   color:var(--muted);cursor:pointer;padding:0}
 .mini:hover{color:var(--ink)}
@@ -174,6 +162,22 @@ body.writing #hud,body.writing #nav{opacity:.12;pointer-events:none}
   color:var(--muted);display:none;place-items:center;cursor:pointer;box-shadow:var(--shadow)}
 #peek svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 body.zen #rail{transform:translateX(-100%);position:absolute;left:0;top:0;bottom:0}
+
+/* ---------- 도구 접기 ---------- */
+/* 접으면 종이가 그만큼 넓어진다. 손잡이는 항상 왼쪽 가장자리에 남는다. */
+body.folded #rail{margin-left:-79px}
+#railHandle{position:fixed;left:78px;top:50%;transform:translateY(-50%);z-index:21;
+  width:24px;height:72px;border:1px solid var(--line);border-left:none;
+  border-radius:0 12px 12px 0;background:var(--panel);color:var(--muted);
+  cursor:pointer;display:grid;place-items:center;padding:0;
+  transition:left .22s ease,color .12s}
+#railHandle:hover{color:var(--ink)}
+#railHandle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round;transition:transform .22s}
+body.folded #railHandle{left:0}
+body.folded #railHandle svg{transform:rotate(180deg)}
+body.zen #railHandle{display:none}
+#rail{transition:transform .22s ease, margin-left .22s ease}
 body.zen #hud,body.zen #nav{opacity:0;pointer-events:none}
 body.zen #peek{display:grid}
 
@@ -256,6 +260,20 @@ body.zen #peek{display:grid}
   background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:11px;font-size:14px;
   opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:var(--shadow)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- 사진 배치 조절 ---------- */
+#imgbar{position:absolute;left:50%;transform:translateX(-50%);top:12px;z-index:7;
+  display:none;align-items:center;gap:2px;
+  background:color-mix(in srgb,var(--panel) 92%,transparent);
+  border:1px solid var(--accent);border-radius:14px;box-shadow:var(--shadow);padding:3px}
+body.imgedit #imgbar{display:flex}
+#imgbar .hint{font-size:12.5px;color:var(--muted);padding:0 8px;line-height:1.3}
+#imgbar .pill{font-family:inherit;font-size:17px}
+#imDone{background:var(--accent);color:var(--accent-ink)}
+#imDone:hover{background:var(--accent)}
+body.imgedit #nav{opacity:.25;pointer-events:none}
+body.imgedit #live{cursor:move}
+@media (max-width:760px){#imgbar .hint{display:none}}
 
 /* ---------- 장 보기 (모아 보기) ---------- */
 #gal{position:fixed;inset:0;z-index:28;background:var(--bg);display:none;flex-direction:column}
@@ -357,6 +375,10 @@ body.zen #peek{display:grid}
     </button>
   </aside>
 
+  <button id="railHandle" title="필기도구 접기/펴기">
+    <svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>
+  </button>
+
   <main id="stage">
     <canvas id="base"></canvas>
     <canvas id="live"></canvas>
@@ -367,16 +389,16 @@ body.zen #peek{display:grid}
 
     <div id="hud">
       <button class="mini syncdot" id="syncDot" title="동기화 상태 · 눌러서 지금 동기화"><i></i></button>
-      <div class="clock" id="clock">--:--</div>
-      <div class="timer" id="timer">
-        <button class="mini" id="tRun" title="수업 타이머 시작/멈춤">
-          <svg viewBox="0 0 24 24"><path d="M7 4.5l11 7.5-11 7.5z"/></svg>
-        </button>
-        <span class="val" id="tVal">50:00</span>
-        <button class="mini" id="tReset" title="타이머 되돌리기">
-          <svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.2 6"/><path d="M4 5v5h5"/></svg>
-        </button>
-      </div>
+    </div>
+
+    <div id="imgbar">
+      <span class="hint">사진: 끌어서 이동 · 두 손가락으로 크기·회전</span>
+      <button class="pill" id="imMinus" title="작게">－</button>
+      <button class="pill" id="imPlus" title="크게">＋</button>
+      <button class="pill" id="imRotL" title="왼쪽으로 회전">⟲</button>
+      <button class="pill" id="imRotR" title="오른쪽으로 회전">⟳</button>
+      <button class="pill" id="imReset" title="처음 놓임새로">원래대로</button>
+      <button class="pill" id="imDone">완료</button>
     </div>
 
     <div id="nav">
@@ -401,6 +423,7 @@ body.zen #peek{display:grid}
   <div class="grp">
     <h3>괘선</h3>
     <div class="row" id="rules"></div>
+    <div class="row" id="ruleSizes" style="margin-top:6px"></div>
   </div>
 
   <div class="grp">
@@ -408,6 +431,7 @@ body.zen #peek{display:grid}
     <div class="row">
       <button class="opt wide" id="imgBtn">교재·자료 사진 깔기</button>
       <button class="opt wide" id="pasteBtn">복사한 화면 붙여넣기 (Ctrl+V)</button>
+      <button class="opt wide" id="imgEditBtn">사진 위치·크기·회전</button>
       <button class="opt wide" id="imgClear">사진 빼기</button>
       <button class="opt wide" id="expBtn">그림으로 내보내기</button>
       <button class="opt wide danger" id="clearBtn">이 장 필기 다 지우기</button>
@@ -422,7 +446,6 @@ body.zen #peek{display:grid}
       <button class="opt wide" id="zenBtn" aria-pressed="false">몰입 모드 (도구 숨김)</button>
       <button class="opt wide" id="fsBtn">전체 화면</button>
       <button class="opt" id="themeBtn">화면 테마</button>
-      <button class="opt" id="timeBtn">타이머 50분</button>
     </div>
     <p class="note">필기는 이 태블릿 안에 자동 저장됩니다. 브라우저 데이터를 지우면 함께 사라지니, 남겨야 할 판서는 <b>그림으로 내보내기</b>로 따로 저장하세요.</p>
   </div>
@@ -486,10 +509,11 @@ function uid(n){
 function newCode(){ return uid(4)+"-"+uid(4)+"-"+uid(4); }
 
 // dirty: 이 기기에서 고쳤는데 아직 못 올린 장. savedAt: 마지막으로 주고받은 서버 시각.
-function newPage(){ return {id:uid(10), paper:"white", rule:"grid", img:null, strokes:[],
-                            savedAt:null, dirty:true}; }
+// ruleScale: 괘선 간격 배율. imgT: 사진 배치 {x,y(폭 대비 비율),s(배율),r(라디안)} — null 이면 가운데 맞춤.
+function newPage(){ return {id:uid(10), paper:"white", rule:"grid", ruleScale:1,
+                            img:null, imgT:null, strokes:[], savedAt:null, dirty:true}; }
 var S={ pages:[newPage()], i:0, tool:"pen", color:COLORS[0].c, size:1,
-        penOnly:false, theme:"auto", tMin:50 };
+        penOnly:false, theme:"auto" };
 var undoS=[], redoS=[];
 var KEY="podium-notes-v1";
 var SYNC_KEY="podium-notes-sync-v1";
@@ -509,10 +533,11 @@ function paperOf(p){
 /* ---------- 저장 ---------- */
 var saveT=0;
 function snapshot(){
-  return JSON.stringify({v:2, i:S.i, tMin:S.tMin, theme:S.theme, penOnly:S.penOnly,
+  return JSON.stringify({v:2, i:S.i, theme:S.theme, penOnly:S.penOnly, fold:!!S.fold,
     order:orderDirty, tombs:tombs,
     pages:S.pages.map(function(p){
-      return {id:p.id, paper:p.paper, rule:p.rule, img:p.img, strokes:p.strokes,
+      return {id:p.id, paper:p.paper, rule:p.rule, ruleScale:p.ruleScale||1,
+              img:p.img, imgT:p.imgT||null, strokes:p.strokes,
               savedAt:p.savedAt, dirty:p.dirty};
     })});
 }
@@ -532,16 +557,17 @@ function load(){
       return {
         // v1 에는 id 가 없었다. 없으면 새로 붙이고 '아직 안 올린 장'으로 본다.
         id: p.id || uid(10),
-        paper:p.paper||"white", rule:p.rule||"grid", img:p.img||null,
+        paper:p.paper||"white", rule:p.rule||"grid", ruleScale:p.ruleScale||1,
+        img:p.img||null, imgT:p.imgT||null,
         strokes:Array.isArray(p.strokes)?p.strokes:[],
         savedAt: p.savedAt || null,
         dirty: p.id ? !!p.dirty : true
       };
     });
     S.i=Math.min(d.i||0, S.pages.length-1);
-    if(d.tMin) S.tMin=d.tMin;
     if(d.theme) S.theme=d.theme;
     S.penOnly=!!d.penOnly;
+    S.fold=!!d.fold;
     orderDirty = d.order !== false;
     tombs = Array.isArray(d.tombs) ? d.tombs : [];
   }catch(e){}
@@ -630,7 +656,8 @@ function fetchPage(id){
   return api("GET","/p/"+id).then(function(r){
     if(!r.ok) return null;
     var d=r.data||{};
-    var np={ id:id, paper:d.paper||"white", rule:d.rule||"grid", img:d.img||null,
+    var np={ id:id, paper:d.paper||"white", rule:d.rule||"grid", ruleScale:d.ruleScale||1,
+             img:d.img||null, imgT:d.imgT||null,
              strokes:Array.isArray(d.strokes)?d.strokes:[], savedAt:r.savedAt, dirty:false };
     var ex=pageById(id);
     if(ex){ for(var k in np) ex[k]=np[k]; }
@@ -702,7 +729,8 @@ function push(force){
   dirty.forEach(function(p){
     chain=chain.then(function(){
       var body={ device:deviceName(),
-                 data:{paper:p.paper, rule:p.rule, img:p.img, strokes:p.strokes} };
+                 data:{paper:p.paper, rule:p.rule, ruleScale:p.ruleScale||1,
+                       img:p.img, imgT:p.imgT||null, strokes:p.strokes} };
       if(!force && p.savedAt) body.baseSavedAt=p.savedAt;
       return api("PUT","/p/"+p.id, body).then(function(r){
         if(r.ok){
@@ -806,7 +834,7 @@ function paintPaper(ctx,w,h,pg){
   ctx.save();
   ctx.fillStyle=P.bg; ctx.fillRect(0,0,w,h);
   if(R!=="none"){
-    var step=w*(R==="line"?58:44)/REF;
+    var step=w*(R==="line"?58:44)*(p.ruleScale||1)/REF;
     ctx.strokeStyle=P.rule; ctx.fillStyle=P.rule;
     ctx.lineWidth=Math.max(1, w*1.1/REF);
     if(R==="grid"||R==="line"){
@@ -837,9 +865,16 @@ function drawImage(ctx,w,h,pg){
     im.src=src; imgCache[src]=im;
   }
   if(!im.complete||!im.naturalWidth) return;
-  var s=Math.min(w/im.naturalWidth, h/im.naturalHeight);
-  var dw=im.naturalWidth*s, dh=im.naturalHeight*s;
-  ctx.drawImage(im,(w-dw)/2,(h-dh)/2,dw,dh);
+  // 기본은 가운데 맞춤. imgT 가 있으면 그 위에 이동·배율·회전을 얹는다
+  // (오프셋은 획 좌표와 같은 '폭 대비 비율' — 화면 크기가 바뀌어도 따라온다)
+  var t=(pg||page()).imgT||{x:0,y:0,s:1,r:0};
+  var fit=Math.min(w/im.naturalWidth, h/im.naturalHeight)*(t.s||1);
+  var dw=im.naturalWidth*fit, dh=im.naturalHeight*fit;
+  ctx.save();
+  ctx.translate(w/2+(t.x||0)*w, h/2+(t.y||0)*w);
+  ctx.rotate(t.r||0);
+  ctx.drawImage(im,-dw/2,-dh/2,dw,dh);
+  ctx.restore();
 }
 function press(p){ return 0.35+0.65*p; }
 function drawStroke(ctx,st,w){
@@ -892,6 +927,28 @@ function pressureOf(e,d){
   var t=Math.min(d/.03,1);
   return 1-.42*t;
 }
+/* ---------- 사진 배치 조절 모드 ----------
+   켜져 있는 동안 필기는 잠시 멈추고, 포인터가 사진을 움직인다.
+   한 손가락 = 이동, 두 손가락 = 크기·회전(+이동). 좌표는 폭 대비 비율로 저장. */
+var IM={on:false, pts:{}};
+var imRaf=0;
+function imRedraw(){
+  if(imRaf) return;
+  imRaf=requestAnimationFrame(function(){ imRaf=0; redraw(); });
+}
+function ensureImgT(){
+  if(!page().imgT) page().imgT={x:0,y:0,s:1,r:0};
+  return page().imgT;
+}
+function imgEdit(on){
+  if(on && !page().img){ toast("이 장에는 사진이 없어요"); return; }
+  IM.on=on; IM.pts={};
+  document.body.classList.toggle("imgedit",on);
+  if(on){ ensureImgT(); openSheet(false); }
+  else touch();                        // 나가면서 저장하고 동기화에 태운다
+}
+
+var lpT=0;                              // 길게 눌러 사진 조절로 들어가는 타이머
 var fadeT=0;
 function uiFade(on){
   clearTimeout(fadeT);
@@ -899,6 +956,13 @@ function uiFade(on){
   else fadeT=setTimeout(function(){ document.body.classList.remove("writing"); },1200);
 }
 live.addEventListener("pointerdown",function(e){
+  // 사진 조절 모드 — 펜만 그리기와 무관하게 손가락도 받는다 (사진은 손으로 움직이는 게 자연스럽다)
+  if(IM.on){
+    if(e.pointerType==="mouse" && e.button!==0) return;
+    try{ live.setPointerCapture(e.pointerId); }catch(err){}
+    IM.pts[e.pointerId]={x:e.clientX, y:e.clientY};
+    return;
+  }
   if(S.penOnly && e.pointerType!=="pen") return;
   if(e.pointerType==="mouse" && e.button!==0) return;
   // 획 하나는 포인터 하나만 그린다. 손바닥 등 두 번째 접촉이 들어와도
@@ -912,10 +976,48 @@ live.addEventListener("pointerdown",function(e){
   lastP=pressureOf(e,0);
   cur={ tool:S.tool, color:S.color, size:PEN_SIZES[S.size]/REF,
         pid:e.pointerId, pts:[{x:p.x,y:p.y,p:lastP}] };
+  // 사진이 있는 장에서 움직이지 않고 길게 누르면 사진 조절로 들어간다
+  if(page().img){
+    clearTimeout(lpT);
+    lpT=setTimeout(function(){
+      if(cur && cur.pts && cur.pts.length===1){
+        cur=null; lx.clearRect(0,0,W,H); uiFade(false);
+        imgEdit(true);
+        toast("사진 조절 — 끌어서 이동, 두 손가락으로 크기·회전");
+      }
+    },600);
+  }
   drawLive();
 });
 
 live.addEventListener("pointermove",function(e){
+  if(IM.on){
+    var me=IM.pts[e.pointerId]; if(!me) return;
+    var t=ensureImgT();
+    var ids=Object.keys(IM.pts);
+    if(ids.length===1){
+      t.x+=(e.clientX-me.x)*DPR/W;
+      t.y+=(e.clientY-me.y)*DPR/W;
+    }else{
+      // 두 포인터 — 손가락 사이 거리 변화가 배율, 각도 변화가 회전, 중점 이동이 이동
+      var oid=(ids[0]===String(e.pointerId))?ids[1]:ids[0];
+      var o=IM.pts[oid];
+      var d0=Math.sqrt((me.x-o.x)*(me.x-o.x)+(me.y-o.y)*(me.y-o.y));
+      var d1=Math.sqrt((e.clientX-o.x)*(e.clientX-o.x)+(e.clientY-o.y)*(e.clientY-o.y));
+      if(d0>4&&d1>4){
+        t.s=Math.max(.08, Math.min(12, t.s*d1/d0));
+        var da=Math.atan2(e.clientY-o.y,e.clientX-o.x)-Math.atan2(me.y-o.y,me.x-o.x);
+        if(da>Math.PI) da-=2*Math.PI;           // 각도가 ±180° 경계를 넘을 때의 점프 제거
+        if(da<-Math.PI) da+=2*Math.PI;
+        t.r+=da;
+      }
+      t.x+=((e.clientX-me.x)/2)*DPR/W;
+      t.y+=((e.clientY-me.y)/2)*DPR/W;
+    }
+    me.x=e.clientX; me.y=e.clientY;
+    imRedraw();
+    return;
+  }
   if(!cur || e.pointerId!==cur.pid) return;
   var evs=(e.getCoalescedEvents&&e.getCoalescedEvents().length)?e.getCoalescedEvents():[e];
   for(var i=0;i<evs.length;i++){
@@ -925,6 +1027,7 @@ live.addEventListener("pointermove",function(e){
     var L=cur.pts[cur.pts.length-1];
     var d=Math.sqrt((p.x-L.x)*(p.x-L.x)+(p.y-L.y)*(p.y-L.y));
     if(d<0.0012) continue;
+    clearTimeout(lpT);                 // 움직였으면 길게 누르기가 아니다
     lastP=lastP*.65+pressureOf(ev,d)*.35;
     cur.pts.push({x:p.x,y:p.y,p:Math.round(lastP*1000)/1000});
   }
@@ -932,6 +1035,7 @@ live.addEventListener("pointermove",function(e){
 });
 
 function end(){
+  clearTimeout(lpT);
   if(!cur) return;
   uiFade(false);
   var wasLaser=cur.la;
@@ -949,7 +1053,11 @@ function end(){
   lx.clearRect(0,0,W,H);
   if(wasLaser) loop();
 }
-function endIf(e){ if(cur && e.pointerId!==cur.pid) return; end(); }
+function endIf(e){
+  if(IM.on){ delete IM.pts[e.pointerId]; return; }
+  if(cur && e.pointerId!==cur.pid) return;
+  end();
+}
 live.addEventListener("pointerup",endIf);
 live.addEventListener("pointercancel",endIf);
 
@@ -1125,6 +1233,14 @@ RULES.forEach(function(r){
   b.onclick=function(){ page().rule=r.k; redraw(); syncSheet(); touch(); };
   ruleRow.appendChild(b);
 });
+var RULE_SIZES=[{k:0.72,n:"좁게"},{k:1,n:"보통"},{k:1.4,n:"넓게"}];
+var ruleSizeRow=$("#ruleSizes");
+RULE_SIZES.forEach(function(r){
+  var b=document.createElement("button");
+  b.className="opt"; b.dataset.k=String(r.k); b.textContent=r.n;
+  b.onclick=function(){ page().ruleScale=r.k; redraw(); syncSheet(); touch(); };
+  ruleSizeRow.appendChild(b);
+});
 function syncSheet(){
   Array.prototype.forEach.call(paperRow.querySelectorAll(".opt"),function(b){
     b.setAttribute("aria-pressed", b.dataset.k===page().paper ? "true":"false");
@@ -1132,9 +1248,13 @@ function syncSheet(){
   Array.prototype.forEach.call(ruleRow.querySelectorAll(".opt"),function(b){
     b.setAttribute("aria-pressed", b.dataset.k===page().rule ? "true":"false");
   });
+  Array.prototype.forEach.call(ruleSizeRow.querySelectorAll(".opt"),function(b){
+    b.setAttribute("aria-pressed", +b.dataset.k===(page().ruleScale||1) ? "true":"false");
+    b.disabled = page().rule==="none";     // 무지에는 괘선 간격이 없다
+  });
+  $("#imgEditBtn").disabled = !page().img;
   $("#penOnly").setAttribute("aria-pressed", S.penOnly?"true":"false");
   $("#zenBtn").setAttribute("aria-pressed", document.body.classList.contains("zen")?"true":"false");
-  $("#timeBtn").textContent="타이머 "+S.tMin+"분";
   $("#delBtn").disabled=(S.pages.length<2);
   disarm();
   drawSync();
@@ -1266,6 +1386,7 @@ function setPageImage(f,msg){
       c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s);
       c.getContext("2d").drawImage(im,0,0,c.width,c.height);
       page().img=c.toDataURL("image/jpeg",.82);
+      page().imgT=null;              // 새 사진은 가운데 맞춤에서 시작
       redraw(); touch(); openSheet(false);
       // 사진은 용량이 커서 저장 실패를 나중(0.7초 지연 저장)이 아니라 지금 알아야 한다.
       // 실패해도 화면에는 남으니, 사용자가 모르고 지나치지 않게 바로 알린다.
@@ -1318,13 +1439,21 @@ $("#pasteBtn").onclick=function(){
   }
 };
 $("#imgClear").onclick=function(){
-  page().img=null; redraw(); touch(); toast("사진을 뺐습니다");
+  page().img=null; page().imgT=null; redraw(); touch(); toast("사진을 뺐습니다");
 };
+$("#imgEditBtn").onclick=function(){ imgEdit(true); };
+$("#imDone").onclick=function(){ imgEdit(false); };
+$("#imReset").onclick=function(){ page().imgT={x:0,y:0,s:1,r:0}; redraw(); };
+$("#imPlus").onclick=function(){ var t=ensureImgT(); t.s=Math.min(12,t.s*1.12); redraw(); };
+$("#imMinus").onclick=function(){ var t=ensureImgT(); t.s=Math.max(.08,t.s/1.12); redraw(); };
+$("#imRotL").onclick=function(){ var t=ensureImgT(); t.r-=Math.PI/12; redraw(); };
+$("#imRotR").onclick=function(){ var t=ensureImgT(); t.r+=Math.PI/12; redraw(); };
 
 /* ---------- 장 보기 (모아 보기) ---------- */
 var gal=$("#gal");
 function openGal(v){
   if(!v && gd) cleanupThumb();      // 끌던 중에 닫혀도 유령·리스너가 남지 않게
+  if(v && IM.on) imgEdit(false);    // 사진 조절 중이면 마무리하고 연다
   gal.classList.toggle("on",v);
   if(v){ openSheet(false); renderGallery(); }  // 설정 시트가 갤러리를 덮지 않게
 }
@@ -1472,6 +1601,11 @@ $("#zenBtn").onclick=function(){
   document.body.classList.toggle("zen"); syncSheet(); openSheet(false);
 };
 $("#peek").onclick=function(){ document.body.classList.remove("zen"); };
+$("#railHandle").onclick=function(){
+  S.fold=!document.body.classList.contains("folded");
+  document.body.classList.toggle("folded",S.fold);
+  save();
+};
 $("#fsBtn").onclick=function(){
   if(document.fullscreenElement){ document.exitFullscreen(); }
   else if(document.documentElement.requestFullscreen){ document.documentElement.requestFullscreen(); }
@@ -1486,48 +1620,6 @@ function applyTheme(){
   if(S.theme==="auto") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme",S.theme);
 }
-$("#timeBtn").onclick=function(){
-  var opts=[40,45,50,60,90];
-  S.tMin=opts[(opts.indexOf(S.tMin)+1)%opts.length];
-  tLeft=S.tMin*60; tRunning=false; syncTimer(); syncSheet(); save();
-};
-
-/* ---------- 시계 · 수업 타이머 ---------- */
-function tick(){
-  var d=new Date();
-  $("#clock").textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
-}
-var tLeft=S.tMin*60, tRunning=false, tLast=0;
-function fmt(s){
-  s=Math.max(0,Math.round(s));
-  return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
-}
-function syncTimer(){
-  $("#tVal").textContent=fmt(tLeft);
-  var el=$("#timer");
-  el.classList.toggle("run", tRunning&&tLeft>0);
-  el.classList.toggle("done", tLeft<=0);
-  $("#tRun").innerHTML = tRunning
-    ? '<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>'
-    : '<svg viewBox="0 0 24 24"><path d="M7 4.5l11 7.5-11 7.5z"/></svg>';
-}
-$("#tRun").onclick=function(){
-  if(tLeft<=0) tLeft=S.tMin*60;
-  tRunning=!tRunning; tLast=Date.now(); syncTimer();
-};
-$("#tReset").onclick=function(){ tLeft=S.tMin*60; tRunning=false; syncTimer(); };
-setInterval(function(){
-  tick();
-  if(tRunning){
-    var now=Date.now(); tLeft-=(now-tLast)/1000; tLast=now;
-    if(tLeft<=0){
-      tLeft=0; tRunning=false; toast("수업 시간이 끝났습니다");
-      if(navigator.vibrate) navigator.vibrate([250,120,250]);
-    }
-    syncTimer();
-  }
-},1000);
-
 /* ---------- 잡동사니 ---------- */
 var toastT=0;
 function toast(m){
@@ -1536,6 +1628,8 @@ function toast(m){
 }
 addEventListener("keydown",function(e){
   if(e.target && e.target.tagName==="INPUT") return;
+  // 사진 조절 중에는 장 이동·도구 전환이 배치를 흐트러뜨리므로 Esc 만 받는다
+  if(IM.on){ if(e.key==="Escape") imgEdit(false); return; }
   var k=(e.key||"").toLowerCase();
   if((e.ctrlKey||e.metaKey)&&k==="z"){ e.preventDefault(); (e.shiftKey?$("#redo"):$("#undo")).click(); }
   else if(k==="1"){ $("#t-pen").click(); }
@@ -1570,8 +1664,9 @@ addEventListener("beforeunload",function(){
 });
 
 /* ---------- 시작 ---------- */
-load(); loadSync(); applyTheme(); pick(S.color); tLeft=S.tMin*60;
-syncNav(); syncTimer(); syncUndo(); tick(); fit();
+load(); loadSync(); applyTheme(); pick(S.color);
+document.body.classList.toggle("folded", !!S.fold);
+syncNav(); syncUndo(); fit();
 setState(SY.on&&SY.code ? "idle" : "off");
 requestAnimationFrame(fit);
 // 열자마자 한 번 맞춰 본다. 실패해도 로컬 필기는 그대로라 그냥 넘어간다.
