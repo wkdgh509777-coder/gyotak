@@ -184,6 +184,37 @@ body.zen #peek{display:grid}
 .opt.wide{flex-basis:100%}
 .opt.danger[data-armed="1"]{background:var(--warn);color:#fff;border-color:var(--warn)}
 .note{font-size:12.5px;line-height:1.6;color:var(--muted);margin:10px 0 0}
+
+/* ---------- 동기화 ---------- */
+.syncdot{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;
+  background:color-mix(in srgb,var(--panel) 86%,transparent);box-shadow:var(--shadow);
+  display:none;place-items:center}
+.syncdot.on{display:grid}
+.syncdot i{width:11px;height:11px;border-radius:50%;background:var(--muted);display:block;
+  transition:background .2s}
+.syncdot[data-s="ok"] i{background:#1B9E6E}
+.syncdot[data-s="busy"] i{background:var(--accent);animation:pulse 1.1s ease-in-out infinite}
+.syncdot[data-s="err"] i{background:#C98A1A}
+.syncdot[data-s="conflict"] i{background:#C8322B}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+.code{font-family:"IBM Plex Mono",monospace;font-size:19px;letter-spacing:.06em;
+  text-align:center;padding:12px 8px;border-radius:11px;background:var(--panel-2);
+  border:1px solid var(--line);word-break:break-all;-webkit-user-select:all;user-select:all}
+.stat{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);
+  margin:10px 0 8px;line-height:1.5}
+.stat b{color:var(--ink);font-weight:500}
+.stat i{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:0 0 auto}
+.stat[data-s="ok"] i{background:#1B9E6E}
+.stat[data-s="busy"] i{background:var(--accent)}
+.stat[data-s="err"] i{background:#C98A1A}
+.stat[data-s="conflict"] i{background:#C8322B}
+.warn{background:color-mix(in srgb,var(--warn) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);
+  border-radius:11px;padding:11px 12px;font-size:13px;line-height:1.6;margin-bottom:9px}
+.codein{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);
+  border-radius:11px;background:var(--panel-2);color:var(--ink);font:inherit;font-size:15px;
+  font-family:"IBM Plex Mono",monospace;-webkit-user-select:auto;user-select:auto}
 .paperchip{display:flex;align-items:center;justify-content:center;gap:8px}
 .paperchip i{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);display:block;
   flex:0 0 auto}
@@ -252,6 +283,7 @@ body.zen #peek{display:grid}
     </button>
 
     <div id="hud">
+      <button class="mini syncdot" id="syncDot" title="동기화 상태 · 눌러서 지금 동기화"><i></i></button>
       <div class="clock" id="clock">--:--</div>
       <div class="timer" id="timer">
         <button class="mini" id="tRun" title="수업 타이머 시작/멈춤">
@@ -276,6 +308,11 @@ body.zen #peek{display:grid}
 <div id="scrim"></div>
 <aside id="sheet" aria-label="설정">
   <h2>설정</h2>
+
+  <div class="grp" id="syncGrp">
+    <h3>기기 간 동기화</h3>
+    <div id="syncBox"></div>
+  </div>
 
   <div class="grp">
     <h3>종이</h3>
@@ -343,11 +380,31 @@ var base=$("#base"), live=$("#live");
 var bx=base.getContext("2d"), lx=live.getContext("2d");
 
 /* ---------- 상태 ---------- */
-function newPage(){ return {paper:"white", rule:"grid", img:null, strokes:[]}; }
+// 헷갈리는 글자(0·o·1·l·i)를 뺀 32자. 태블릿에서 손으로 옮겨 적을 수 있어야 한다.
+var CODE_ALPHA="23456789abcdefghjkmnpqrstuvwxyz";
+function uid(n){
+  var s="", b=new Uint8Array(n||8);
+  (crypto.getRandomValues?crypto:{getRandomValues:function(a){
+    for(var i=0;i<a.length;i++) a[i]=Math.floor(Math.random()*256); return a;}}).getRandomValues(b);
+  for(var i=0;i<b.length;i++) s+=CODE_ALPHA[b[i]%CODE_ALPHA.length];
+  return s;
+}
+function newCode(){ return uid(4)+"-"+uid(4)+"-"+uid(4); }
+
+// dirty: 이 기기에서 고쳤는데 아직 못 올린 장. savedAt: 마지막으로 주고받은 서버 시각.
+function newPage(){ return {id:uid(10), paper:"white", rule:"grid", img:null, strokes:[],
+                            savedAt:null, dirty:true}; }
 var S={ pages:[newPage()], i:0, tool:"pen", color:COLORS[0].c, size:1,
         penOnly:false, theme:"auto", tMin:50 };
 var undoS=[], redoS=[];
 var KEY="podium-notes-v1";
+var SYNC_KEY="podium-notes-sync-v1";
+// 기본은 도구함(hub) Worker. localStorage 에 podium-notes-api 를 넣으면 그쪽을 쓴다
+// (로컬에서 wrangler dev 로 확인할 때 쓰려고 열어 둔 구멍).
+var API=(function(){
+  try{ var o=localStorage.getItem("podium-notes-api"); if(o) return o; }catch(e){}
+  return "https://hub.longtiger.workers.dev/api/gyotak";
+})();
 
 function page(){ return S.pages[S.i]; }
 function paper(){
@@ -358,9 +415,11 @@ function paper(){
 /* ---------- 저장 ---------- */
 var saveT=0;
 function snapshot(){
-  return JSON.stringify({v:1, i:S.i, tMin:S.tMin, theme:S.theme, penOnly:S.penOnly,
+  return JSON.stringify({v:2, i:S.i, tMin:S.tMin, theme:S.theme, penOnly:S.penOnly,
+    order:orderDirty, tombs:tombs,
     pages:S.pages.map(function(p){
-      return {paper:p.paper, rule:p.rule, img:p.img, strokes:p.strokes};
+      return {id:p.id, paper:p.paper, rule:p.rule, img:p.img, strokes:p.strokes,
+              savedAt:p.savedAt, dirty:p.dirty};
     })});
 }
 function save(){
@@ -376,14 +435,251 @@ function load(){
     var d=JSON.parse(raw);
     if(!d||!Array.isArray(d.pages)||!d.pages.length) return;
     S.pages=d.pages.map(function(p){
-      return {paper:p.paper||"white", rule:p.rule||"grid", img:p.img||null,
-              strokes:Array.isArray(p.strokes)?p.strokes:[]};
+      return {
+        // v1 에는 id 가 없었다. 없으면 새로 붙이고 '아직 안 올린 장'으로 본다.
+        id: p.id || uid(10),
+        paper:p.paper||"white", rule:p.rule||"grid", img:p.img||null,
+        strokes:Array.isArray(p.strokes)?p.strokes:[],
+        savedAt: p.savedAt || null,
+        dirty: p.id ? !!p.dirty : true
+      };
     });
     S.i=Math.min(d.i||0, S.pages.length-1);
     if(d.tMin) S.tMin=d.tMin;
     if(d.theme) S.theme=d.theme;
     S.penOnly=!!d.penOnly;
+    orderDirty = d.order !== false;
+    tombs = Array.isArray(d.tombs) ? d.tombs : [];
   }catch(e){}
+}
+
+/* ---------- 동기화 ----------
+   설계 원칙 하나: 인터넷은 거들 뿐이다.
+   교실 와이파이는 자주 끊기므로 필기는 언제나 이 기기에 먼저 저장하고,
+   동기화는 그 위에서 따로 돈다. 서버가 죽어도 수업은 계속돼야 한다.
+
+   장(page) 하나가 저장 단위다. 노트 전체를 한 덩어리로 올리면
+   사진 한 장 붙일 때마다 노트 전부를 다시 올려야 한다.                        */
+var orderDirty=true;   // 장 순서·구성이 바뀌어 목차를 다시 올려야 하는가
+var tombs=[];          // 이 기기에서 지웠고 서버에서도 지워야 하는 장 ID
+var SY={ code:null, on:false, state:"off", at:null, msg:"", conflicts:[], busy:false };
+
+function loadSync(){
+  try{
+    var d=JSON.parse(localStorage.getItem(SYNC_KEY)||"null");
+    if(d&&d.code){ SY.code=d.code; SY.on=d.on!==false; SY.at=d.at||null; }
+  }catch(e){}
+  // 링크로 코드를 받은 경우: #code=... 를 흡수하고 주소창에서 지운다.
+  // 조각(#)은 서버로 전송되지 않으므로 쿼리스트링보다 안전하다.
+  var m=/[#&]code=([A-Za-z0-9_-]{8,64})/.exec(location.hash||"");
+  if(m && m[1]!==SY.code){
+    bindCode(m[1]);
+    try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+  }
+}
+function saveSync(){
+  try{ localStorage.setItem(SYNC_KEY, JSON.stringify({code:SY.code,on:SY.on,at:SY.at})); }catch(e){}
+}
+/** 코드를 새로 붙인다. 이전 코드에서 받은 시각은 새 코드에서 아무 의미가 없으므로
+    전부 '아직 안 올린 장'으로 되돌린다. 안 그러면 첫 동기화가 통째로 충돌이 된다. */
+function bindCode(code){
+  SY.code=code; SY.on=true; SY.at=null; SY.conflicts=[];
+  S.pages.forEach(function(p){ p.savedAt=null; p.dirty=true; });
+  tombs=[]; orderDirty=true;
+  saveSync(); save();
+}
+function deviceName(){
+  var ua=navigator.userAgent||"";
+  if(/iPad/i.test(ua)) return "아이패드";
+  if(/Android/i.test(ua)) return /Mobile/i.test(ua) ? "안드로이드 폰" : "안드로이드 태블릿";
+  if(/iPhone/i.test(ua)) return "아이폰";
+  if(/Macintosh/i.test(ua)) return "맥";
+  if(/Windows/i.test(ua)) return "윈도우 PC";
+  return "기기";
+}
+function setState(st,msg){
+  SY.state=st; SY.msg=msg||"";
+  if(st==="ok"){ SY.at=new Date().toISOString(); saveSync(); }
+  drawSync();
+}
+function pageById(id){
+  for(var i=0;i<S.pages.length;i++) if(S.pages[i].id===id) return S.pages[i];
+  return null;
+}
+/** 이 장을 고쳤다고 표시. 로컬 저장은 늘 하고, 올리기는 잠시 모았다가 한 번에. */
+function touch(p){
+  (p||page()).dirty=true;
+  save();
+  schedulePush();
+}
+function touchOrder(){ orderDirty=true; save(); schedulePush(); }
+
+var pushT=0;
+function schedulePush(){
+  if(!SY.on||!SY.code) return;
+  clearTimeout(pushT);
+  pushT=setTimeout(function(){ sync(false); }, 4000);
+}
+
+function api(method, path, body){
+  var opt={ method:method, headers:{}, cache:"no-store" };
+  if(body!==undefined){ opt.headers["content-type"]="application/json"; opt.body=JSON.stringify(body); }
+  return fetch(API+"/"+encodeURIComponent(SY.code)+path, opt).then(function(r){
+    return r.json().catch(function(){ return {ok:false,error:"bad_response"}; })
+      .then(function(j){ j.__status=r.status; return j; });
+  });
+}
+
+/** 서버의 장 하나를 받아 이 기기에 덮어쓴다. 목차 메타를 거치지 않고 직접 확인한다. */
+function fetchPage(id){
+  return api("GET","/p/"+id).then(function(r){
+    if(!r.ok) return null;
+    var d=r.data||{};
+    var np={ id:id, paper:d.paper||"white", rule:d.rule||"grid", img:d.img||null,
+             strokes:Array.isArray(d.strokes)?d.strokes:[], savedAt:r.savedAt, dirty:false };
+    var ex=pageById(id);
+    if(ex){ for(var k in np) ex[k]=np[k]; }
+    else S.pages.push(np);
+    return np;
+  });
+}
+
+/** 서버 → 이 기기. 충돌(양쪽 다 바뀐 장)은 목록만 만들고 건드리지 않는다. */
+function pull(){
+  return api("GET","").then(function(idx){
+    if(idx.__status===404) return {fresh:true};      // 서버에 아직 아무것도 없음
+    if(!idx.ok) throw idx;
+    var meta=(idx.data&&idx.data.meta)||{};
+    var order=(idx.data&&idx.data.order)||[];
+    // 갓 연결한 빈 노트라면 서버 것을 그대로 받는다.
+    // (태블릿에서 링크를 처음 열었을 때 빈 장이 노트에 끼어드는 걸 막는다)
+    var blank = S.pages.length===1 && !S.pages[0].strokes.length && !S.pages[0].img
+                && !S.pages[0].savedAt;
+    if(blank && order.length){ S.pages=[]; orderDirty=false; }
+    var conflicts=[], want=[];
+    order.forEach(function(id){
+      var p=pageById(id);
+      if(!p){ want.push(id); return; }                       // 서버에만 있는 장
+      if(p.savedAt===meta[id]) return;                       // 이미 최신
+      if(p.dirty) conflicts.push(id);                        // 양쪽 다 바뀜
+      else want.push(id);                                    // 서버가 더 새것
+    });
+    // 서버에서 사라진 장 — 다른 기기에서 지웠다는 뜻. 올린 적 있는 것만 따라 지운다.
+    var gone=S.pages.filter(function(p){
+      return p.savedAt && order.indexOf(p.id)===-1 && !p.dirty;
+    }).map(function(p){ return p.id; });
+
+    return Promise.all(want.map(fetchPage)).then(function(got){
+      if(gone.length) S.pages=S.pages.filter(function(p){ return gone.indexOf(p.id)===-1; });
+      // 서버 순서를 따르되, 아직 안 올린 새 장은 뒤에 붙여 잃지 않는다
+      if(order.length){
+        var byId={}, rest=[];
+        S.pages.forEach(function(p){ byId[p.id]=p; });
+        var sorted=[];
+        order.forEach(function(id){ if(byId[id]){ sorted.push(byId[id]); delete byId[id]; } });
+        S.pages.forEach(function(p){ if(byId[p.id]) rest.push(p); });
+        S.pages=sorted.concat(rest);
+      }
+      if(!S.pages.length) S.pages=[newPage()];
+      SY.conflicts=conflicts;
+      return {changed:got.filter(Boolean).length+gone.length, conflicts:conflicts.length};
+    });
+  });
+}
+
+/** 이 기기 → 서버. force 면 baseSavedAt 을 빼고 강제로 덮어쓴다. */
+function push(force){
+  var dirty=S.pages.filter(function(p){ return p.dirty; });
+  var chain=Promise.resolve(), conflicts=[];
+  dirty.forEach(function(p){
+    chain=chain.then(function(){
+      var body={ device:deviceName(),
+                 data:{paper:p.paper, rule:p.rule, img:p.img, strokes:p.strokes} };
+      if(!force && p.savedAt) body.baseSavedAt=p.savedAt;
+      return api("PUT","/p/"+p.id, body).then(function(r){
+        if(r.ok){
+          p.savedAt=r.savedAt; p.dirty=false;
+          // 장이 올라갔으면 목차의 시각도 새로 써야 한다. 여기서 끊겨도
+          // 다음 동기화 때 다시 시도하도록 표시를 남긴다 — 안 그러면 다른 기기가
+          // '이미 최신'으로 오해해서 이 장을 영영 못 받는다.
+          orderDirty=true;
+          return;
+        }
+        if(r.__status===409){ conflicts.push(p.id); return; }
+        throw r;
+      });
+    });
+  });
+  // 지운 장은 서버에서도 내린다
+  tombs.slice().forEach(function(id){
+    chain=chain.then(function(){
+      return api("DELETE","/p/"+id).then(function(){
+        tombs=tombs.filter(function(t){ return t!==id; });
+      });
+    });
+  });
+  return chain.then(function(){
+    if(!orderDirty && !dirty.length) return {pushed:0, conflicts:conflicts};
+    var meta={};
+    S.pages.forEach(function(p){ if(p.savedAt) meta[p.id]=p.savedAt; });
+    return api("PUT","", { device:deviceName(),
+      data:{ order:S.pages.map(function(p){ return p.id; }), meta:meta } })
+      .then(function(r){ if(r.ok) orderDirty=false;
+                         return {pushed:dirty.length, conflicts:conflicts}; });
+  });
+}
+
+function sync(manual){
+  if(!SY.on||!SY.code){ setState("off"); return Promise.resolve(); }
+  if(SY.busy) return Promise.resolve();
+  SY.busy=true; setState("busy","주고받는 중");
+  return pull()
+    .then(function(){ return push(false); })
+    .then(function(r){
+      SY.busy=false;
+      redraw(); syncNav(); save();
+      if(SY.conflicts.length || (r&&r.conflicts&&r.conflicts.length)){
+        SY.conflicts=(SY.conflicts||[]).concat((r&&r.conflicts)||[])
+          .filter(function(v,i,a){ return a.indexOf(v)===i; });
+        setState("conflict","같은 장을 두 기기에서 고쳤어요");
+        if(manual) openSheet(true);
+      }else{
+        setState("ok");
+        if(manual) toast("동기화했습니다");
+      }
+    })
+    .catch(function(e){
+      SY.busy=false;
+      // e 가 우리 API 응답이면 한국어 안내가 들어 있다. 그냥 예외(네트워크 끊김 등)면
+      // e.message 는 "Failed to fetch" 같은 영어라 쓰지 않는다.
+      var m = (e&&e.__status===503) ? "서버에 동기화가 아직 설정되지 않았어요"
+            : (e&&e.__status===413) ? "장 하나가 너무 커요(8MB). 사진을 빼 주세요"
+            : (e&&e.error&&e.message) ? e.message
+            : "연결하지 못했어요. 필기는 이 기기에 저장돼 있어요";
+      setState("err",m);
+      if(manual) toast(m);
+    });
+}
+
+/** 충돌 해결 — 장별로 고르게 하지 않고 한 번에 정한다. */
+function resolveConflicts(mine){
+  if(!SY.conflicts.length) return;
+  SY.busy=true; setState("busy","정리하는 중");
+  var ids=SY.conflicts.slice();
+  var job;
+  if(mine){
+    job=push(true);                                   // 내 것으로 덮어쓰기
+  }else{
+    // 서버 것 받기 — 목차 메타를 믿지 않고 어긋난 장을 직접 받아 덮어쓴다.
+    // (목차가 낡아 있으면 pull 이 '이미 최신'으로 넘겨 버린다)
+    job=Promise.all(ids.map(fetchPage)).then(function(){ return push(false); });
+  }
+  job.then(function(){
+    SY.busy=false; SY.conflicts=[]; redraw(); save();
+    setState("ok"); toast(mine?"이 기기 것으로 맞췄습니다":"서버 것으로 맞췄습니다");
+  }).catch(function(){
+    SY.busy=false; setState("err","정리하지 못했어요");
+  });
 }
 
 /* ---------- 캔버스 ---------- */
@@ -522,7 +818,7 @@ function end(){
     });
     page().strokes.push(cur);
     drawStroke(bx,cur,W);
-    save();
+    touch();
   }
   cur=null;
   lx.clearRect(0,0,W,H);
@@ -590,7 +886,7 @@ function erase(p){
   if(cur && cur.er){ if(!cur.pushed){ pushUndo(); cur.pushed=true; } }
   else pushUndo();
   for(var k=0;k<doomed.length;k++) ss.splice(doomed[k],1);
-  redraw(); save();
+  redraw(); touch();
 }
 
 /* ---------- 되돌리기 ---------- */
@@ -603,12 +899,12 @@ function syncUndo(){ $("#undo").disabled=!undoS.length; $("#redo").disabled=!red
 $("#undo").onclick=function(){
   if(!undoS.length) return;
   redoS.push(page().strokes.slice()); page().strokes=undoS.pop();
-  redraw(); syncUndo(); save();
+  redraw(); syncUndo(); touch();
 };
 $("#redo").onclick=function(){
   if(!redoS.length) return;
   undoS.push(page().strokes.slice()); page().strokes=redoS.pop();
-  redraw(); syncUndo(); save();
+  redraw(); syncUndo(); touch();
 };
 
 /* ---------- 도구 UI ---------- */
@@ -671,7 +967,7 @@ $("#prev").onclick=function(){ goto_(S.i-1); };
 $("#next").onclick=function(){ goto_(S.i+1); };
 $("#add").onclick=function(){
   var p=newPage(); p.paper=page().paper; p.rule=page().rule;
-  S.pages.splice(S.i+1,0,p); goto_(S.i+1); toast("새 장");
+  S.pages.splice(S.i+1,0,p); touchOrder(); goto_(S.i+1); toast("새 장");
 };
 
 /* ---------- 설정 시트 ---------- */
@@ -692,14 +988,14 @@ PAPERS.forEach(function(p){
     page().paper=p.k;
     if(p.k==="board" && S.color==="#16181A") pick("#FFFFFF");
     if(p.k!=="board" && S.color==="#FFFFFF") pick("#16181A");
-    redraw(); syncSheet(); save();
+    redraw(); syncSheet(); touch();
   };
   paperRow.appendChild(b);
 });
 RULES.forEach(function(r){
   var b=document.createElement("button");
   b.className="opt"; b.dataset.k=r.k; b.textContent=r.n;
-  b.onclick=function(){ page().rule=r.k; redraw(); syncSheet(); save(); };
+  b.onclick=function(){ page().rule=r.k; redraw(); syncSheet(); touch(); };
   ruleRow.appendChild(b);
 });
 function syncSheet(){
@@ -714,7 +1010,95 @@ function syncSheet(){
   $("#timeBtn").textContent="타이머 "+S.tMin+"분";
   $("#delBtn").disabled=(S.pages.length<2);
   disarm();
+  drawSync();
 }
+
+/* ---------- 동기화 화면 ---------- */
+var STATE_TEXT={off:"꺼짐", idle:"대기", ok:"최신", busy:"주고받는 중",
+                err:"연결 안 됨", conflict:"충돌"};
+function fmtAgo(iso){
+  var d=iso?Date.parse(iso):NaN;
+  if(!isFinite(d)) return "아직 없음";
+  var s=Math.floor((Date.now()-d)/1000);
+  if(s<60) return "방금";
+  if(s<3600) return Math.floor(s/60)+"분 전";
+  if(s<86400) return Math.floor(s/3600)+"시간 전";
+  var t=new Date(d);
+  return (t.getMonth()+1)+"/"+t.getDate()+" "+String(t.getHours()).padStart(2,"0")+
+         ":"+String(t.getMinutes()).padStart(2,"0");
+}
+function copy(text,label){
+  var done=function(){ toast(label+"를 복사했습니다"); };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done,function(){ toast("복사하지 못했어요. 길게 눌러 직접 복사해 주세요"); });
+  }else toast("복사하지 못했어요. 길게 눌러 직접 복사해 주세요");
+}
+function drawSync(){
+  var dot=$("#syncDot");
+  dot.classList.toggle("on", !!(SY.on&&SY.code));
+  dot.setAttribute("data-s", SY.state);
+  dot.title="동기화: "+(STATE_TEXT[SY.state]||"")+(SY.msg?" — "+SY.msg:"");
+
+  var box=$("#syncBox"); if(!box) return;
+  if(!SY.on||!SY.code){
+    box.innerHTML=
+      '<p class="note" style="margin:0 0 10px">컴퓨터에서 준비한 판서를 교탁 태블릿에서 그대로 이어 보려면 켜세요. '+
+      '기기마다 같은 코드를 넣으면 같은 노트를 봅니다.</p>'+
+      '<div class="row"><button class="opt wide" id="syncOn">동기화 켜기 · 새 코드 만들기</button></div>'+
+      '<div class="row" style="margin-top:6px">'+
+      '<input class="codein" id="codeIn" placeholder="이미 쓰던 코드 넣기" autocomplete="off" spellcheck="false">'+
+      '<button class="opt wide" id="codeUse">이 코드로 연결</button></div>';
+    $("#syncOn").onclick=function(){
+      bindCode(newCode()); drawSync(); sync(true);
+    };
+    $("#codeUse").onclick=function(){
+      var v=($("#codeIn").value||"").trim();
+      if(!/^[A-Za-z0-9_-]{8,64}$/.test(v)){ toast("코드는 영문·숫자·- 로 8자 이상이어야 해요"); return; }
+      bindCode(v); drawSync(); sync(true);
+    };
+    return;
+  }
+
+  var conflict = SY.state==="conflict" && SY.conflicts.length;
+  var link = location.origin+location.pathname+"#code="+SY.code;
+  box.innerHTML=
+    (conflict
+      ? '<div class="warn"><b>같은 장을 두 기기에서 고쳤습니다.</b><br>'+
+        SY.conflicts.length+'개 장이 어긋나 있어요. 어느 쪽을 남길지 골라 주세요 — '+
+        '고르지 않은 쪽 수정은 사라집니다.</div>'+
+        '<div class="row" style="margin-bottom:12px">'+
+        '<button class="opt" id="cfMine">이 기기 것 남기기</button>'+
+        '<button class="opt" id="cfServer">서버 것 받기</button></div>'
+      : '')+
+    '<div class="stat" data-s="'+SY.state+'"><i></i><span>'+
+      (SY.state==="busy" ? "주고받는 중…"
+       : SY.state==="err" ? (SY.msg||"연결 안 됨")
+       : "마지막 동기화 <b>"+fmtAgo(SY.at)+"</b>")+
+    '</span></div>'+
+    '<div class="code">'+SY.code+'</div>'+
+    '<div class="row" style="margin-top:8px">'+
+      '<button class="opt" id="copyLink">링크 복사</button>'+
+      '<button class="opt" id="copyCode">코드 복사</button>'+
+      '<button class="opt wide" id="syncNow">지금 동기화</button>'+
+      '<button class="opt wide danger" id="syncOff">이 기기에서 끄기</button>'+
+    '</div>'+
+    '<p class="note">다른 기기에서는 <b>링크를 한 번만 열면</b> 연결됩니다. '+
+    '이 코드를 아는 사람은 노트를 보고 고칠 수 있으니 아무에게나 주지 마세요.</p>';
+
+  if(conflict){
+    $("#cfMine").onclick=function(){ resolveConflicts(true); };
+    $("#cfServer").onclick=function(){ resolveConflicts(false); };
+  }
+  $("#copyLink").onclick=function(){ copy(link,"링크"); };
+  $("#copyCode").onclick=function(){ copy(SY.code,"코드"); };
+  $("#syncNow").onclick=function(){ sync(true); };
+  arm($("#syncOff"),"이 기기에서 끄기",function(){
+    SY.on=false; SY.code=null; SY.conflicts=[]; saveSync();
+    setState("off"); toast("동기화를 껐습니다. 필기는 이 기기에 그대로 있어요");
+  });
+}
+$("#syncDot").onclick=function(){ sync(true); };
+addEventListener("online",function(){ if(SY.on&&SY.code) sync(false); });
 
 /* 위험한 동작은 두 번 눌러야 실행 */
 var armT=0;
@@ -734,11 +1118,14 @@ function arm(b,label,run){
   };
 }
 arm($("#clearBtn"),"이 장 필기 다 지우기",function(){
-  pushUndo(); page().strokes=[]; redraw(); save(); toast("이 장 필기를 지웠습니다");
+  pushUndo(); page().strokes=[]; redraw(); touch(); toast("이 장 필기를 지웠습니다");
 });
 arm($("#delBtn"),"이 장 삭제",function(){
   if(S.pages.length<2) return;
-  S.pages.splice(S.i,1); goto_(Math.min(S.i,S.pages.length-1)); toast("장을 삭제했습니다");
+  var dead=S.pages.splice(S.i,1)[0];
+  if(dead.savedAt) tombs.push(dead.id);   // 서버에 있던 장이면 거기서도 내린다
+  touchOrder();
+  goto_(Math.min(S.i,S.pages.length-1)); toast("장을 삭제했습니다");
 });
 
 /* 사진 */
@@ -754,7 +1141,7 @@ $("#filein").onchange=function(e){
       c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s);
       c.getContext("2d").drawImage(im,0,0,c.width,c.height);
       page().img=c.toDataURL("image/jpeg",.78);
-      redraw(); save(); openSheet(false); toast("사진을 깔았습니다");
+      redraw(); touch(); openSheet(false); toast("사진을 깔았습니다");
     };
     im.src=rd.result;
   };
@@ -762,7 +1149,7 @@ $("#filein").onchange=function(e){
   e.target.value="";
 };
 $("#imgClear").onclick=function(){
-  page().img=null; redraw(); save(); toast("사진을 뺐습니다");
+  page().img=null; redraw(); touch(); toast("사진을 뺐습니다");
 };
 
 /* 내보내기 */
@@ -881,9 +1268,12 @@ addEventListener("beforeunload",function(){
 });
 
 /* ---------- 시작 ---------- */
-load(); applyTheme(); pick(S.color); tLeft=S.tMin*60;
+load(); loadSync(); applyTheme(); pick(S.color); tLeft=S.tMin*60;
 syncNav(); syncTimer(); syncUndo(); tick(); fit();
+setState(SY.on&&SY.code ? "idle" : "off");
 requestAnimationFrame(fit);
+// 열자마자 한 번 맞춰 본다. 실패해도 로컬 필기는 그대로라 그냥 넘어간다.
+if(SY.on&&SY.code) sync(false);
 })();
 </script>
 </body>
