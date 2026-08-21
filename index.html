@@ -87,10 +87,15 @@ body{background:var(--bg);color:var(--ink);
 .brand b{display:block;font-size:17px;color:var(--ink);font-weight:700}
 
 .tbtn{
-  width:58px;height:58px;flex:0 0 auto;display:grid;place-items:center;
+  width:58px;height:58px;flex:0 0 auto;display:grid;place-items:center;position:relative;
   border:1px solid transparent;border-radius:var(--r);background:transparent;color:var(--ink);
   cursor:pointer;padding:0;transition:background .14s,border-color .14s,color .14s;
 }
+/* 펜·형광펜 단추 귀퉁이에 지금 쓰는 잉크 색을 보여준다 */
+#t-pen::after,#t-hi::after{content:"";position:absolute;right:9px;bottom:9px;
+  width:10px;height:10px;border-radius:50%;background:var(--cur-ink,#16181A);
+  border:2px solid var(--panel);box-sizing:content-box}
+#t-pen[aria-pressed="true"]::after,#t-hi[aria-pressed="true"]::after{border-color:var(--accent)}
 .tbtn svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;
   stroke-linecap:round;stroke-linejoin:round}
 .tbtn:hover{background:var(--panel-2)}
@@ -125,6 +130,8 @@ body{background:var(--bg);color:var(--ink);
 /* ---------- hud ---------- */
 #hud{position:absolute;top:12px;right:14px;z-index:6;display:flex;align-items:center;gap:8px;
   transition:opacity .2s}
+/* 필기하는 동안 시계·이동줄을 흐리고 눌리지 않게 한다 — 손날이 스쳐도 안 눌린다 */
+body.writing #hud,body.writing #nav{opacity:.12;pointer-events:none}
 .clock{font-family:"IBM Plex Mono",monospace;font-size:26px;font-weight:500;letter-spacing:.02em;
   font-variant-numeric:tabular-nums;padding:6px 12px;border-radius:12px;
   background:color-mix(in srgb,var(--panel) 86%,transparent);border:1px solid var(--line);
@@ -134,7 +141,9 @@ body{background:var(--bg);color:var(--ink);
 .timer .val{font-family:"IBM Plex Mono",monospace;font-size:22px;font-weight:500;
   font-variant-numeric:tabular-nums;padding:0 6px;min-width:74px;text-align:center}
 .timer.run .val{color:var(--accent)}
-.timer.done .val{color:var(--warn)}
+.timer.done .val{color:var(--warn);animation:tblink 1s step-start infinite}
+@keyframes tblink{50%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){.timer.done .val{animation:none}}
 .mini{width:40px;height:40px;display:grid;place-items:center;border:none;background:transparent;
   color:var(--muted);cursor:pointer;padding:0}
 .mini:hover{color:var(--ink)}
@@ -154,7 +163,9 @@ body{background:var(--bg);color:var(--ink);
 .pill svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;
   stroke-linecap:round;stroke-linejoin:round}
 #pgLabel{padding:0 10px;color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:15px;
-  font-variant-numeric:tabular-nums}
+  font-variant-numeric:tabular-nums;cursor:pointer;border:none;background:transparent;
+  height:44px;display:grid;place-items:center;border-radius:11px}
+#pgLabel:hover{background:var(--panel-2)}
 #pgLabel b{color:var(--ink);font-weight:500}
 
 /* ---------- immersive ---------- */
@@ -230,7 +241,11 @@ body.zen #peek{display:grid}
 
 /* ---------- export ---------- */
 #exp{position:fixed;inset:0;z-index:40;background:rgba(8,16,13,.72);display:none;
-  align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:20px}
+  align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:20px;
+  overflow-y:auto}   /* 짧은 화면에서 닫기 단추가 밀려나도 스크롤로 닿는다 */
+/* 내용이 화면보다 클 때 flex 중앙정렬이 위쪽을 잘라먹지 않게 하는 관용구 */
+#exp>:first-child{margin-top:auto}
+#exp>:last-child{margin-bottom:auto}
 #exp.on{display:flex}
 #exp img{max-width:92vw;max-height:72vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5);
   background:#fff;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
@@ -269,6 +284,10 @@ body.zen #peek{display:grid}
   background:var(--panel);box-shadow:var(--shadow)}
 .gghost .no{display:none}
 .gghost canvas{display:block;width:100%;height:auto}
+.addthumb{display:grid;place-items:center;font-size:34px;color:var(--muted);
+  border-style:dashed;background:transparent;cursor:pointer;font-family:inherit;
+  touch-action:auto}
+.addthumb:hover{color:var(--accent);border-color:var(--accent)}
 
 @media (prefers-reduced-motion: reduce){*{transition-duration:.01ms !important}}
 
@@ -362,7 +381,7 @@ body.zen #peek{display:grid}
 
     <div id="nav">
       <button class="pill" id="prev" title="이전 장"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <span id="pgLabel"><b>1</b> / 1</span>
+      <button id="pgLabel" title="장 모아 보기"><b>1</b> / 1</button>
       <button class="pill" id="next" title="다음 장"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       <button class="pill" id="add" title="새 장 추가"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       <button class="pill" id="galBtn" title="장 모아 보기"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
@@ -373,11 +392,6 @@ body.zen #peek{display:grid}
 <div id="scrim"></div>
 <aside id="sheet" aria-label="설정">
   <h2>설정</h2>
-
-  <div class="grp" id="syncGrp">
-    <h3>기기 간 동기화</h3>
-    <div id="syncBox"></div>
-  </div>
 
   <div class="grp">
     <h3>종이</h3>
@@ -411,6 +425,11 @@ body.zen #peek{display:grid}
       <button class="opt" id="timeBtn">타이머 50분</button>
     </div>
     <p class="note">필기는 이 태블릿 안에 자동 저장됩니다. 브라우저 데이터를 지우면 함께 사라지니, 남겨야 할 판서는 <b>그림으로 내보내기</b>로 따로 저장하세요.</p>
+  </div>
+
+  <div class="grp" id="syncGrp">
+    <h3>기기 간 동기화</h3>
+    <div id="syncBox"></div>
   </div>
 </aside>
 
@@ -562,6 +581,7 @@ function bindCode(code){
   S.pages.forEach(function(p){ p.savedAt=null; p.dirty=true; });
   tombs=[]; orderDirty=true;
   saveSync(); save();
+  schedulePush();   // 호출한 쪽이 sync 를 잊어도 올라가긴 하게
 }
 function deviceName(){
   var ua=navigator.userAgent||"";
@@ -621,11 +641,16 @@ function fetchPage(id){
 
 /** 서버 → 이 기기. 충돌(양쪽 다 바뀐 장)은 목록만 만들고 건드리지 않는다. */
 function pull(){
+  var curId=S.pages[S.i]?S.pages[S.i].id:null;   // 지금 보던 장을 id 로 기억한다
   return api("GET","").then(function(idx){
     if(idx.__status===404) return {fresh:true};      // 서버에 아직 아무것도 없음
     if(!idx.ok) throw idx;
     var meta=(idx.data&&idx.data.meta)||{};
     var order=(idx.data&&idx.data.order)||[];
+    // 이 기기에서 지웠는데 아직 서버에 DELETE 를 못 보낸 장.
+    // 걸러내지 않으면 서버 목차에 남은 그 id 를 '서버에만 있는 장' 으로 오해해
+    // 지운 장을 도로 받아 되살린다.
+    order=order.filter(function(id){ return tombs.indexOf(id)===-1; });
     // 갓 연결한 빈 노트라면 서버 것을 그대로 받는다.
     // (태블릿에서 링크를 처음 열었을 때 빈 장이 노트에 끼어드는 걸 막는다)
     var blank = S.pages.length===1 && !S.pages[0].strokes.length && !S.pages[0].img
@@ -656,8 +681,16 @@ function pull(){
         S.pages=sorted.concat(rest);
       }
       if(!S.pages.length) S.pages=[newPage()];
+      // 배열을 통째로 갈아끼웠으니 '보던 장' 을 id 로 되찾는다. 인덱스를 그대로 두면
+      // 다른 기기가 재정렬·삭제했을 때 엉뚱한 장이 화면에 나오고,
+      // 남아 있던 undo 스냅샷이 그 장을 덮어써 버린다.
+      var ni=-1;
+      for(var i=0;i<S.pages.length;i++) if(S.pages[i].id===curId){ ni=i; break; }
+      S.i = ni>=0 ? ni : Math.min(S.i, S.pages.length-1);
+      var changed=got.filter(Boolean).length+gone.length;
+      if(changed || ni<0){ undoS.length=0; redoS.length=0; syncUndo(); }
       SY.conflicts=conflicts;
-      return {changed:got.filter(Boolean).length+gone.length, conflicts:conflicts.length};
+      return {changed:changed, conflicts:conflicts.length};
     });
   });
 }
@@ -859,21 +892,31 @@ function pressureOf(e,d){
   var t=Math.min(d/.03,1);
   return 1-.42*t;
 }
+var fadeT=0;
+function uiFade(on){
+  clearTimeout(fadeT);
+  if(on) document.body.classList.add("writing");
+  else fadeT=setTimeout(function(){ document.body.classList.remove("writing"); },1200);
+}
 live.addEventListener("pointerdown",function(e){
   if(S.penOnly && e.pointerType!=="pen") return;
   if(e.pointerType==="mouse" && e.button!==0) return;
+  // 획 하나는 포인터 하나만 그린다. 손바닥 등 두 번째 접촉이 들어와도
+  // 그리던 획을 빼앗기거나 두 손가락 좌표가 한 획에 섞이지 않는다.
+  if(cur) return;
   try{ live.setPointerCapture(e.pointerId); }catch(err){}
+  uiFade(true);
   var p=pos(e);
-  if(S.tool==="er"){ cur={er:true, pushed:false}; erase(p); return; }
-  if(S.tool==="la"){ laser=[{x:p.x,y:p.y,t:performance.now()}]; cur={la:true}; loop(); return; }
+  if(S.tool==="er"){ cur={er:true, pushed:false, pid:e.pointerId}; erase(p); return; }
+  if(S.tool==="la"){ laser=[{x:p.x,y:p.y,t:performance.now()}]; cur={la:true, pid:e.pointerId}; loop(); return; }
   lastP=pressureOf(e,0);
   cur={ tool:S.tool, color:S.color, size:PEN_SIZES[S.size]/REF,
-        pts:[{x:p.x,y:p.y,p:lastP}] };
+        pid:e.pointerId, pts:[{x:p.x,y:p.y,p:lastP}] };
   drawLive();
 });
 
 live.addEventListener("pointermove",function(e){
-  if(!cur) return;
+  if(!cur || e.pointerId!==cur.pid) return;
   var evs=(e.getCoalescedEvents&&e.getCoalescedEvents().length)?e.getCoalescedEvents():[e];
   for(var i=0;i<evs.length;i++){
     var ev=evs[i], p=pos(ev);
@@ -890,7 +933,9 @@ live.addEventListener("pointermove",function(e){
 
 function end(){
   if(!cur) return;
+  uiFade(false);
   var wasLaser=cur.la;
+  delete cur.pid;                    // 저장·전송되는 획에 포인터 번호가 실리지 않게
   if(cur.pts&&cur.pts.length){
     pushUndo();
     cur.pts=cur.pts.map(function(q){
@@ -904,8 +949,9 @@ function end(){
   lx.clearRect(0,0,W,H);
   if(wasLaser) loop();
 }
-live.addEventListener("pointerup",end);
-live.addEventListener("pointercancel",end);
+function endIf(e){ if(cur && e.pointerId!==cur.pid) return; end(); }
+live.addEventListener("pointerup",endIf);
+live.addEventListener("pointercancel",endIf);
 
 function drawLive(){
   lx.clearRect(0,0,W,H);
@@ -1012,6 +1058,7 @@ COLORS.forEach(function(c){
 });
 function pick(c){
   S.color=c;
+  document.documentElement.style.setProperty("--cur-ink", c);
   Array.prototype.forEach.call(swWrap.querySelectorAll(".sw"),function(o,i){
     o.setAttribute("aria-pressed", COLORS[i].c===c ? "true":"false");
   });
@@ -1219,7 +1266,15 @@ function setPageImage(f,msg){
       c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s);
       c.getContext("2d").drawImage(im,0,0,c.width,c.height);
       page().img=c.toDataURL("image/jpeg",.82);
-      redraw(); touch(); openSheet(false); toast(msg||"사진을 깔았습니다");
+      redraw(); touch(); openSheet(false);
+      // 사진은 용량이 커서 저장 실패를 나중(0.7초 지연 저장)이 아니라 지금 알아야 한다.
+      // 실패해도 화면에는 남으니, 사용자가 모르고 지나치지 않게 바로 알린다.
+      try{
+        localStorage.setItem(KEY, snapshot());
+        toast(msg||"사진을 깔았습니다");
+      }catch(err){
+        toast("저장 공간이 가득 차 이 사진은 기기에 저장되지 못했어요. 다른 장의 사진을 빼 주세요");
+      }
     };
     im.src=rd.result;
   };
@@ -1269,10 +1324,12 @@ $("#imgClear").onclick=function(){
 /* ---------- 장 보기 (모아 보기) ---------- */
 var gal=$("#gal");
 function openGal(v){
+  if(!v && gd) cleanupThumb();      // 끌던 중에 닫혀도 유령·리스너가 남지 않게
   gal.classList.toggle("on",v);
-  if(v) renderGallery();
+  if(v){ openSheet(false); renderGallery(); }  // 설정 시트가 갤러리를 덮지 않게
 }
 $("#galBtn").onclick=function(){ openGal(true); };
+$("#pgLabel").onclick=function(){ openGal(true); };
 $("#galClose").onclick=function(){ openGal(false); };
 
 function renderGallery(){
@@ -1295,6 +1352,21 @@ function renderGallery(){
     d.addEventListener("pointerdown",thumbDown);
     grid.appendChild(d);
   });
+  // 맨 끝에 '새 장' 타일 — 모아 보다가 바로 이어서 만든다
+  var addT=document.createElement("button");
+  addT.className="thumb addthumb";
+  addT.style.aspectRatio=(1/ratio).toFixed(3);
+  addT.innerHTML="＋";
+  addT.title="맨 뒤에 새 장 추가";
+  addT.onclick=function(){
+    var p=newPage();
+    var last=S.pages[S.pages.length-1];
+    p.paper=last.paper; p.rule=last.rule;
+    S.pages.push(p); touchOrder();
+    goto_(S.pages.length-1);
+    renderGallery();
+  };
+  grid.appendChild(addT);
 }
 
 /* 썸네일 끌어 옮기기.
@@ -1340,13 +1412,13 @@ function thumbMove(e){
   gd.ghost.style.top=(e.clientY-gd.dy)+"px";
   /* 놓일 자리를 썸네일들의 위치로 직접 센다 (유령이 커서를 덮고 있어서) */
   var grid=$("#galGrid");
-  var others=[].filter.call(grid.querySelectorAll(".thumb"),function(o){ return o!==gd.el; });
+  var others=[].filter.call(grid.querySelectorAll(".thumb[data-idx]"),function(o){ return o!==gd.el; });
   var idx=0;
   for(var i=0;i<others.length;i++){
     var r=others[i].getBoundingClientRect();
     if(e.clientY>r.bottom || (e.clientY>=r.top && e.clientX>r.left+r.width/2)) idx++;
   }
-  var ref=others[idx]||null;
+  var ref=others[idx]||grid.querySelector(".addthumb");
   if(ref!==gd.el.nextElementSibling) grid.insertBefore(gd.el,ref);
 }
 function thumbUp(){
@@ -1356,7 +1428,7 @@ function thumbUp(){
   cleanupThumb();
   if(started){
     var curId=page().id;
-    var order=[].map.call($("#galGrid").querySelectorAll(".thumb"),function(o){ return +o.dataset.idx; });
+    var order=[].map.call($("#galGrid").querySelectorAll(".thumb[data-idx]"),function(o){ return +o.dataset.idx; });
     var changed=order.some(function(v,i){ return v!==i; });
     S.pages=order.map(function(i){ return S.pages[i]; });
     S.i=Math.max(0, S.pages.indexOf(pageById(curId)));
@@ -1448,7 +1520,10 @@ setInterval(function(){
   tick();
   if(tRunning){
     var now=Date.now(); tLeft-=(now-tLast)/1000; tLast=now;
-    if(tLeft<=0){ tLeft=0; tRunning=false; toast("수업 시간이 끝났습니다"); }
+    if(tLeft<=0){
+      tLeft=0; tRunning=false; toast("수업 시간이 끝났습니다");
+      if(navigator.vibrate) navigator.vibrate([250,120,250]);
+    }
     syncTimer();
   }
 },1000);
